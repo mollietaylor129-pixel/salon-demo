@@ -7,60 +7,53 @@
  * Streams the SSE response from Anthropic straight back to the client so the
  * word-by-word typing effect works exactly as before.
  *
- * Required environment variable (set in Netlify dashboard):
- *   ANTHROPIC_API_KEY
+ * Accessible at:  /api/chat
+ *   (routed via [[redirects]] in netlify.toml → /.netlify/functions/chat)
  *
- * Exposed at: /api/chat  (configured via `config.path` below)
+ * Required env var — set in Netlify dashboard → Site configuration → Env vars:
+ *   ANTHROPIC_API_KEY
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
 export default async (req) => {
-  // ── CORS preflight ────────────────────────────────────────────────────────
+
+  // ── CORS preflight ──────────────────────────────────────────────────────────
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: cors() });
   }
 
   if (req.method !== "POST") {
-    return new Response("Method not allowed", { status: 405 });
+    return new Response("Method not allowed", { status: 405, headers: cors() });
   }
 
-  // ── Validate server config ────────────────────────────────────────────────
+  // ── Guard: env var must be present ──────────────────────────────────────────
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
-    console.error("ANTHROPIC_API_KEY environment variable is not set");
-    return Response.json(
-      { error: "Server misconfiguration — API key missing" },
-      { status: 500, headers: cors() }
-    );
+    console.error("[chat] ANTHROPIC_API_KEY is not set");
+    return jsonError("Server misconfiguration — API key not set", 500);
   }
 
-  // ── Parse request body ────────────────────────────────────────────────────
+  // ── Parse request body ──────────────────────────────────────────────────────
   let payload;
   try {
     payload = await req.json();
   } catch {
-    return Response.json(
-      { error: "Invalid JSON body" },
-      { status: 400, headers: cors() }
-    );
+    return jsonError("Invalid JSON body", 400);
   }
 
   const { messages, system, model, max_tokens } = payload;
 
   if (!Array.isArray(messages) || messages.length === 0) {
-    return Response.json(
-      { error: "messages must be a non-empty array" },
-      { status: 400, headers: cors() }
-    );
+    return jsonError("messages must be a non-empty array", 400);
   }
 
-  // ── Forward to Anthropic ──────────────────────────────────────────────────
+  // ── Proxy to Anthropic ──────────────────────────────────────────────────────
   try {
     const upstream = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
+        "Content-Type":    "application/json",
+        "x-api-key":       apiKey,
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
@@ -72,36 +65,42 @@ export default async (req) => {
       }),
     });
 
-    // Surface Anthropic errors cleanly
+    // Surface Anthropic-level errors (bad key, quota, etc.)
     if (!upstream.ok) {
       const err = await upstream.json().catch(() => ({}));
-      return Response.json(
-        { error: err?.error?.message ?? `Anthropic returned ${upstream.status}` },
-        { status: upstream.status, headers: cors() }
-      );
+      const msg = err?.error?.message ?? `Anthropic returned HTTP ${upstream.status}`;
+      console.error("[chat] Anthropic error:", msg);
+      return jsonError(msg, upstream.status);
     }
 
-    // ── Pipe the SSE stream straight back to the browser ──────────────────
+    // ── Stream the SSE response straight back to the browser ──────────────────
     return new Response(upstream.body, {
       status: 200,
       headers: {
-        "Content-Type":    "text/event-stream",
-        "Cache-Control":   "no-cache",
-        "X-Accel-Buffering": "no",   // disable nginx proxy buffering
+        "Content-Type":      "text/event-stream",
+        "Cache-Control":     "no-cache",
+        "X-Accel-Buffering": "no",    // prevent nginx from buffering chunks
         ...cors(),
       },
     });
 
   } catch (err) {
-    console.error("Proxy error:", err);
-    return Response.json(
-      { error: "Internal server error" },
-      { status: 500, headers: cors() }
-    );
+    console.error("[chat] Unexpected error:", err);
+    return jsonError("Internal server error", 500);
   }
 };
 
-/** Reusable CORS headers */
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+/** Returns a JSON error response — avoids Response.json() static method */
+function jsonError(message, status) {
+  return new Response(JSON.stringify({ error: message }), {
+    status,
+    headers: { "Content-Type": "application/json", ...cors() },
+  });
+}
+
+/** CORS headers — allow requests from any origin (fine for a demo) */
 function cors() {
   return {
     "Access-Control-Allow-Origin":  "*",
@@ -109,11 +108,3 @@ function cors() {
     "Access-Control-Allow-Headers": "Content-Type",
   };
 }
-
-/**
- * Mount this function at /api/chat instead of the default
- * /.netlify/functions/chat path.
- */
-export const config = {
-  path: "/api/chat",
-};

@@ -15,6 +15,13 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy        = "strict-origin-when-cross-origin"
 
+# ── Route /api/chat → the serverless function ──────────────────────────────────
+# Using a redirect is more reliable than the `config.path` export in the function.
+[[redirects]]
+  from   = "/api/chat"
+  to     = "/.netlify/functions/chat"
+  status = 200
+
 # ── Local dev  (netlify dev) ────────────────────────────────────────────────────
 [dev]
   port       = 8888
