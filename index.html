@@ -622,9 +622,11 @@
 <script>
   // ═══════════════════════════════════════════════════════
   //  CONFIG
+  //  The Anthropic API key lives in the Netlify environment
+  //  (ANTHROPIC_API_KEY). The browser calls /api/chat which
+  //  proxies the request server-side via netlify/functions/chat.js
   // ═══════════════════════════════════════════════════════
-  const API_KEY = "YOUR_ANTHROPIC_API_KEY_HERE";
-  const MODEL   = "claude-haiku-4-5-20251001"; // claude-haiku-4-5
+  const MODEL = "claude-haiku-4-5-20251001"; // claude-haiku-4-5
 
   const SYSTEM = `You are the AI assistant for Luxe Hair London, a premium hair salon in Chelsea, London. Opening hours Mon-Sat 9am-7pm. Prices from £45 for a cut, £120 for colour, £180 for balayage. Book via phone 020 1234 5678. Be warm, friendly and professional.
 
@@ -747,20 +749,17 @@ Additional info:
     let fullText = "";
 
     try {
-      const res = await fetch("https://api.anthropic.com/v1/messages", {
+      // POST to our Netlify serverless proxy — API key never touches the browser
+      const res = await fetch("/api/chat", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          "x-api-key": API_KEY,
-          "anthropic-version": "2023-06-01",
-          "anthropic-dangerous-direct-browser-access": "true"
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({
           model: MODEL,
           max_tokens: 1024,
           system: SYSTEM,
-          messages: history,
-          stream: true
+          messages: history
         })
       });
 

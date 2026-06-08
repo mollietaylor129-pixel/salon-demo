@@ -1,0 +1,21 @@
+# ── Build ──────────────────────────────────────────────────────────────────────
+[build]
+  publish = "."          # serve static files from the repo root
+
+# ── Functions ──────────────────────────────────────────────────────────────────
+[functions]
+  directory    = "netlify/functions"
+  node_bundler = "esbuild"   # required for ESM (export default) syntax in .js files
+
+# ── Security headers (applied to every response) ───────────────────────────────
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options        = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy        = "strict-origin-when-cross-origin"
+
+# ── Local dev  (netlify dev) ────────────────────────────────────────────────────
+[dev]
+  port       = 8888
+  autoLaunch = false

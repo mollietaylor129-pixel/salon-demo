@@ -1,0 +1,9 @@
+{
+  "name": "salon-demo",
+  "version": "1.0.0",
+  "description": "Luxe Hair London — AI chatbot demo with Netlify serverless proxy",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  }
+}
